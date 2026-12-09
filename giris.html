@@ -21,12 +21,12 @@
 </head>
 <body>
 <div class="card">
-  <h1 id="title">Ağacını oluştur 🎄</h1>
-  <input id="email" type="email" placeholder="E-posta">
-  <input id="pass" type="password" placeholder="Şifre (en az 6 karakter)">
+  <h1 id="title"> Create your tree 🎄</h1>
+  <input id="email" type="email" placeholder="E-mail">
+  <input id="pass" type="password" placeholder="Password (at least 6 character)">
   <div id="err"></div>
-  <button id="go">Hesap oluştur</button>
-  <button id="sw">Zaten hesabım var</button>
+  <button id="go">Create an account</button>
+  <button id="sw">Sign in</button>
 </div>
 
 <script type="module">
@@ -53,9 +53,9 @@ $('go').onclick = async () => {
   } catch (e) {
     const m = {
       'auth/invalid-email': 'E-posta geçersiz.',
-      'auth/email-already-in-use': 'Bu e-posta zaten kayıtlı, giriş yapmayı dene.',
+      'auth/email-already-in-use': 'Try to sign in, you already have an account.',
       'auth/weak-password': 'Şifre en az 6 karakter olmalı.',
-      'auth/invalid-credential': 'E-posta ya da şifre yanlış.'
+      'auth/invalid-credential': 'Pass or mail is wrong.'
     };
     $('err').textContent = m[e.code] || 'Bir hata oldu: ' + e.code;
   }
