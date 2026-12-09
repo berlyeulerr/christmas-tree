@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ağaca süs as</title>
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; background:radial-gradient(circle at 50% 0%, #e39a9a, #043d18 70%);
+         color:#fff; font-family:system-ui, sans-serif; display:grid; place-items:center; padding:20px; }
+  .card { width:50%; max-width:550px; background:rgba(255,255,255,.07); backdrop-filter:blur(8px);
+          border:1px solid rgba(0, 0, 0, 0.828); border-radius:20px; padding:22px; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  p.sub { margin:0 0 16px; opacity:.7; font-size:14px; }
+  #grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:16px; }
+  #grid button { background:rgba(255,255,255,.06); border:2px solid transparent; border-radius:14px;
+                 padding:8px; cursor:pointer; aspect-ratio:1; display:grid; place-items:center; }
+  #grid button.on { border-color:#51e64f; background:rgba(255,209,102,.15); }
+  #grid img { max-width:100%; max-height:100%; object-fit:contain; }
+  input, textarea { width:100%; background:rgba(255, 255, 255, 0.785); border:1px solid rgba(248, 7, 7, 0.872);
+                    border-radius:12px; padding:12px; color:#000000; font:inherit; margin-bottom:10px; }
+  textarea { resize:none; height:100px; }
+  .count { text-align:right; font-size:12px; opacity:.6; margin:-6px 2px 10px; }
+  #send { width:100%; padding:14px; border:0; border-radius:12px; background:#ffffff; color:#ec0d0d;
+          font-weight:700; font-size:16px; cursor:pointer; }
+  #send:disabled { opacity:.5; cursor:default; }
+  #done { text-align:center; display:none; }
+  #done .big { font-size:46px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div id="form">
+    <h1>Ağaca bir süs as 🎄</h1>
+    <p class="sub">Choose an ornament for your friend's tree!.</p>
+    <div id="grid"></div>
+    <input id="name" maxlength="30" placeholder="Your name (optional)">
+    <textarea id="text" maxlength="200" placeholder="Type here :P ..."></textarea>
+    <div class="count"><span id="n">0</span>/200</div>
+    <button id="send">Voilà! ✨</button>
+  </div>
+  <div id="done">
+    <div class="big">✨</div>
+    <h1>All done!</h1>
+    <p class="sub">You will see your message on the tree.</p>
+    <p class="sub">Kendi yılbaşı ağacını yapmak ister misin?</p>
+    <button id="yes" class="b1">Yuppp let's go 🎄</button>
+    <button id="no" class="b2">No interest </button>
+  </div>
+</div>
+
+<script type="module">
+import { db, ORNAMENTS, collection, doc, writeBatch, serverTimestamp } from './ortak.js';
+
+const uid = new URLSearchParams(location.search).get('agac');
+document.getElementById('yes').onclick = () => location.href = 'giris.html';
+document.getElementById('no').onclick = () => location.href = 'index.html?agac=' + uid;
+const grid = document.getElementById('grid');
+const text = document.getElementById('text');
+const send = document.getElementById('send');
+let selected = null;
+
+if (!uid) {
+  document.getElementById('form').innerHTML = '<h1>Link eksik 😕</h1><p class="sub">Bu sayfa bir ağaç linkiyle açılmalı.</p>';
+} else {
+  ORNAMENTS.forEach(f => {
+    const b = document.createElement('button');
+    b.innerHTML = `<img src="gorseller/suslar/${f}" alt="">`;
+    b.onclick = () => {
+      selected = f;
+      grid.querySelectorAll('button').forEach(x => x.classList.remove('on'));
+      b.classList.add('on');
+    };
+    grid.appendChild(b);
+  });
+
+  text.oninput = () => document.getElementById('n').textContent = text.value.length;
+
+  send.onclick = async () => {
+    if (!selected) return alert('First, choose an ornament🙂');
+    if (!text.value.trim()) return alert('Write something! 🙂');
+    send.disabled = true;
+    try {
+      const id = doc(collection(db, 'agaclar', uid, 'susler')).id;
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'agaclar', uid, 'susler', id), {
+        ornament: selected,
+        name: document.getElementById('name').value.trim(),
+        tier: Math.floor(Math.random() * 6),
+        u: -0.7 + Math.random() * 1.4,
+        v: 0.45 + Math.random() * 0.5,
+        createdAt: serverTimestamp()
+      });
+      batch.set(doc(db, 'agaclar', uid, 'mesajlar', id), {
+        text: text.value.trim(),
+        name: document.getElementById('name').value.trim(),
+        createdAt: serverTimestamp()
+      });
+      await batch.commit();
+      document.getElementById('form').style.display = 'none';
+      document.getElementById('done').style.display = 'block';
+    } catch (e) {
+      console.error(e);
+      alert('Something is wrong... Can you try again?');
+      send.disabled = false;
+    }
+  };
+}
+</script>
+</body>
+</html>

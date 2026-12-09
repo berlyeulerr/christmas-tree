@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Giriş</title>
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; background:radial-gradient(circle at 50% 0%, #1a2742, #05070d 70%);
+         color:#fff; font-family:system-ui,sans-serif; display:grid; place-items:center; padding:20px; }
+  .card { width:100%; max-width:380px; background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.12);
+          border-radius:20px; padding:24px; }
+  h1 { font-size:20px; margin:0 0 16px; }
+  input { width:100%; background:rgba(0,0,0,.3); border:1px solid rgba(255,255,255,.15); border-radius:12px;
+          padding:12px; color:#fff; font:inherit; margin-bottom:10px; }
+  button { width:100%; padding:13px; border:0; border-radius:12px; font-weight:700; font-size:15px; cursor:pointer; }
+  #go { background:#ffd166; color:#222; }
+  #sw { background:none; color:#fff; opacity:.7; margin-top:6px; font-weight:400; }
+  #err { color:#ff8fab; font-size:14px; min-height:20px; margin-bottom:8px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1 id="title">Ağacını oluştur 🎄</h1>
+  <input id="email" type="email" placeholder="E-posta">
+  <input id="pass" type="password" placeholder="Şifre (en az 6 karakter)">
+  <div id="err"></div>
+  <button id="go">Hesap oluştur</button>
+  <button id="sw">Zaten hesabım var</button>
+</div>
+
+<script type="module">
+import { auth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged } from './ortak.js';
+
+let signup = true;
+const $ = id => document.getElementById(id);
+
+onAuthStateChanged(auth, u => { if (u) location.href = 'index.html'; });
+
+$('sw').onclick = () => {
+  signup = !signup;
+  $('title').textContent = signup ? 'Ağacını oluştur 🎄' : 'Tekrar hoş geldin 🎄';
+  $('go').textContent = signup ? 'Hesap oluştur' : 'Giriş yap';
+  $('sw').textContent = signup ? 'Zaten hesabım var' : 'Yeni hesap oluştur';
+  $('err').textContent = '';
+};
+
+$('go').onclick = async () => {
+  $('err').textContent = '';
+  try {
+    const fn = signup ? createUserWithEmailAndPassword : signInWithEmailAndPassword;
+    await fn(auth, $('email').value.trim(), $('pass').value);
+  } catch (e) {
+    const m = {
+      'auth/invalid-email': 'E-posta geçersiz.',
+      'auth/email-already-in-use': 'Bu e-posta zaten kayıtlı, giriş yapmayı dene.',
+      'auth/weak-password': 'Şifre en az 6 karakter olmalı.',
+      'auth/invalid-credential': 'E-posta ya da şifre yanlış.'
+    };
+    $('err').textContent = m[e.code] || 'Bir hata oldu: ' + e.code;
+  }
+};
+</script>
+</body>
+</html>

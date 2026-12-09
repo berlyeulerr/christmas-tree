@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<title>CHRISTMAS TREE</title>
+<style>
+  body { margin:0; background:#000000; display:grid; place-items:center; min-height:100vh; }
+  pre  { font: 14px/14px monospace; letter-spacing: 3px; color:#2e8b57; }
+  .star { color:#ffd84d; text-shadow:0 0 8px #ffd84d; }
+  .trunk { color:#8b5a2b; }
+  .a { color:#ff4d6d; } .b { color:#4dc3ff; } .c { color:#ffd84d; } .d { color:#c77dff; }
+  .dim { opacity:.25; }
+  canvas { position: fixed ; inset: 0; pointer-events: none;}
+  .star { animation: pulse 1.6s ease-in-out infinite;}
+  @keyframes pulse { 50% { opacity: .5 ; text-shadow: 0 0 18px #71ff4d;}}
+  .a, .b, .c, .d { transition: opacity .4s;}
+
+</style>
+</head>
+<body>
+<pre id="tree"></pre>
+<canvas id="snow"></canvas>
+
+
+<script>
+const W = 61, CENTER = 30, TREE_H = 27;
+const GREENS = ['.', ':', '+', '*', '#', '%'];
+const COLORS = ['a','b','c','d'];
+const ornaments = [];
+const tree = document.getElementById('tree');
+
+function cell(ch, cls) {
+  const s = document.createElement('span');
+  s.textContent = ch;
+  if (cls) s.className = cls;
+  return s;
+}
+
+function build() {
+  // yıldız
+  for (let x = 0; x < W; x++) tree.appendChild(cell(x === CENTER ? '*' : ' ', x === CENTER ? 'star' : ''));
+  tree.appendChild(document.createTextNode('\n'));
+
+  // yapraklar
+  for (let y = 0; y < TREE_H; y++) {
+    const half = Math.floor((y / TREE_H) * 24) + 1;
+    for (let x = 0; x < W; x++) {
+      if (Math.abs(x - CENTER) <= half) {
+        if (Math.random() < 0.07) {
+          const o = cell('o', COLORS[Math.floor(Math.random() * COLORS.length)]);
+          ornaments.push(o);
+          tree.appendChild(o);
+        } else {
+          tree.appendChild(cell(GREENS[Math.floor(Math.random() * GREENS.length)]));
+        }
+      } else {
+        tree.appendChild(cell(' '));
+      }
+    }
+    tree.appendChild(document.createTextNode('\n'));
+  }
+
+  // gövde
+  for (let y = 0; y < 3; y++) {
+    for (let x = 0; x < W; x++) tree.appendChild(cell(Math.abs(x - CENTER) <= 1 ? '#' : ' ', Math.abs(x - CENTER) <= 1 ? 'trunk' : ''));
+    tree.appendChild(document.createTextNode('\n'));
+  }
+}
+
+build();
+
+// süsler yanıp sönsün
+setInterval(() => {
+  ornaments.forEach(o=> {
+    if (Math.random() < 0.15) o.classList.toggle('dim');
+  });
+}, 400);
+
+//Kar yağışı
+const cv = document.getElementById('snow');
+const ctx = cv.getContext('2d');
+function resize() { cv.width = innerWidth; cv.height = innerHeight; }
+resize();
+addEventListener('resize', resize);
+
+const flakes = Array.from({ length: 120},() => ({
+  x: Math.random() * innerWidth,
+  y: Math.random() * innerHeight,
+  r: Math.random() * 2 + 0.5,
+  v: Math.random() * 0.8 + 0.3,
+  d: Math.random() * Math.PI * 2
+}));
+
+function snow() {
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.fillStyle = 'rgba(255,255,255,.8)';
+  flakes.forEach( f => {
+    f.y += f.v;
+    f.d += 0.01;
+    f.x += Math.sin(f.d) * 0.4;
+    if (f.y > cv.height) { f.y = +5; f.x = Math.random() * cv.width;}
+    ctx.beginPath();
+    ctx.arc( f.x , f.y , f.r, 0,7 );
+    ctx.fill();
+
+  });
+  requestAnimationFrame(snow);
+}
+snow();
+
+</script>
+</body>
+</html>

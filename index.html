@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yılbaşı Ağacı</title>
+<style>
+  html, body { margin:0; height:100%; background:#05070d; overflow:hidden; }
+  canvas { position:fixed; inset:0; width:100%; height:100%; }
+  #themes { position:fixed; top:16px; left:50%; transform:translateX(-50%); display:flex; gap:10px;
+          padding:8px 12px; background:rgba(255,255,255,.08); backdrop-filter:blur(6px); border-radius:999px; z-index:10; }
+  #themes button { width:26px; height:26px; border-radius:50%; border:2px solid transparent; cursor:pointer; }
+  #themes button.on { border-color:#f7e2f6; }
+  #bar { position:fixed; top:16px; right:16px; display:flex; gap:8px; z-index:10; }
+  #bar button { padding:8px 14px; border:0; border-radius:999px; background:rgba(255,255,255,.12);
+              color:#fff; cursor:pointer; backdrop-filter:blur(6px); font:13px system-ui; }
+  #popup { position:fixed; inset:0; display:none; place-items:center; background:rgba(0,0,0,.45);
+         backdrop-filter:blur(3px); z-index:20; padding:20px; }
+  #popup.show { display:grid; }
+  #popup .box { max-width:360px; width:100%; background:rgba(20,28,48,.95); color:#fff; border-radius:20px;
+                padding:24px; border:1px solid rgba(255,255,255,.15); font-family:system-ui,sans-serif; text-align:center; }
+  #popup img { height:70px; margin-bottom:10px; }
+  #popup .msg { font-size:18px; line-height:1.5; white-space:pre-wrap; word-break:break-word; }
+  #popup .who { margin-top:12px; opacity:.6; font-size:14px; }
+  #popup button { margin-top:16px; padding:10px 22px; border:0; border-radius:10px; background:#ffd166; font-weight:700; cursor:pointer; }
+  #done button { width:100%; padding:13px; border:0; border-radius:12px; font-weight:700; font-size:15px; cursor:pointer; margin-top:10px; }
+  #done .b1 { background:#ffd166; color:#222; }
+  #done .b2 { background:rgba(255,255,255,.1); color:#fff; }
+  #msgBtn { position:fixed; bottom:24px; left:50%; transform:translateX(-50%); padding:14px 26px; border-radius:999px;
+          background:#ffd166; color:#222; font:700 16px system-ui,sans-serif; text-decoration:none; z-index:10;
+          box-shadow:0 6px 24px rgba(255,209,102,.35); }
+  #titleBox { position:fixed; top:64px; left:0; right:0; text-align:center; z-index:5; pointer-events:none; }
+  #titleBox span { font:700 clamp(28px,6vw,56px) Georgia,serif; color:#fff;
+                  text-shadow:0 0 18px rgba(255,214,120,.7), 0 2px 6px rgba(0,0,0,.8); padding:0 16px; }
+  #titleEdit { position:fixed; top:64px; left:50%; transform:translateX(-50%); z-index:11; display:none; }
+  #titleEdit input { width:min(320px,80vw); padding:10px 14px; border:0; border-radius:999px; text-align:center;
+                    background:rgba(255,255,255,.14); color:#fff; font:16px system-ui; outline:none; backdrop-filter:blur(6px); }
+  #titleEdit input::placeholder { color:rgba(255,255,255,.6); }
+</style>
+</head>
+
+
+<body>
+<canvas id="c"></canvas>
+
+<div id="titleBox"><span id="titleText"></span></div>
+<div id="titleEdit"><input id="titleInput" maxlength="30" placeholder="Ağacına bir isim ver ✏️"></div>
+
+<div id="popup"><div class="box">
+  <img id="pImg" alt="">
+  <div class="msg" id="pMsg"></div>
+  <div class="who" id="pWho"></div>
+  <button id="pClose">Kapat</button>
+</div></div>
+
+<div id="bar" style="display:none"><button id="copy">Copy the link</button><button id="out">Exit</button></div>
+<a id ="msgBtn" style="display:none">Leave a message! </a>
+<div id="themes" style="display:none">
+  <button data-t="pink" style="background: #e0527a"></button>
+  <button data-t="green" style="background:#2e8b57" class="on"></button>
+  <button data-t="blue" style="background:#2f40c2"></button>
+  <button data-t="purple" style="background:#7f19ab"></button>
+  <button data-t="orange" style="background:#a3461b"></button>
+</div>
+
+<script>
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+
+const TIERS = 7;
+const GLYPHS = ['*', '+', 'x', '%', '/', '\\', '^', '#', ':'];
+const THEMES = {
+  pink: { hue:[335,355], sat:[55,75], lift:6, shadow:'hsl(340,45%,7%)', dust:'hsl(340,60%,94%)',
+           baubles:['#f4c430','#ffffff','#9be3c3','#e8eef5'], lights:['#fff1c2','#ffd166','#ffffff'] },
+  green: { hue:[135,155], sat:[45,65], lift:0, shadow:'hsl(150,45%,5%)', dust:'hsl(200,40%,90%)',
+           baubles:['#e63946','#f4c430','#3a86ff','#b388eb','#ff8fab','#e8eef5'], lights:['#ffe9a8','#ffd166','#ff9ebb','#9ad7ff'] },
+  blue:  { hue:[195,220], sat:[50,70], lift:4, shadow:'hsl(210,50%,6%)', dust:'hsl(200,60%,95%)',
+           baubles:['#e8eef5','#f4c430','#ff8fab','#c9b6ff'], lights:['#ffffff','#bfe6ff','#ffe9a8'] },
+  orange:{ hue:[18,38], sat:[65,85], lift:4, shadow:'hsl(20,50%,6%)', dust:'hsl(35,70%,94%)',
+           baubles:['#fff3d6','#7a1f2b','#f4c430','#3a6b5a'], lights:['#ffe9a8','#ffcf70','#ffffff'] },
+  purple:   { hue:[268,290], sat:[45,65], lift:6, shadow:'hsl(275,45%,7%)', dust:'hsl(280,50%,95%)',
+           baubles:['#f4c430','#ffffff','#ff8fab','#9ad7ff'], lights:['#ffe9a8','#e6ccff','#ffffff'] }
+};
+// hue: Ağacın yaprakları için seçilecek ana renk tonu aralığı
+// sat: Rengin canlılık (doygunluk) aralığı. Yüzde 55 ile 75 arası seçilerek ne çok soluk ne de göz yoran bir pembe tonu yakalanır.
+// lift: Yaprak katmanları yukarı çıktıkça veya öne geldikçe rengin parlaklığını biraz artıran küçük bir aydınlık ayarı.
+// shadow: Ağacın iç kısımlarında veya dalların altındaki koyu gölge rengi
+// dust: Dalların üzerine serpilmiş kar tozu veya hafif ışıltı rengi
+// baubles: ağacın dallarına asılacak yılbaşı toplarının renkleri
+// lights: Ağacın üzerindeki yanıp sönen küçük ışıkların renkleri
+
+let W, H, DPR, cx, baseY, TH, layer;
+let theme = THEMES.green;
+let baubles = [], lights = [], flakes = [], bgStars = [];
+
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+
+function applyTheme(key) {
+  if (!THEMES[key]) return;
+  window.curTheme = key;
+  theme = THEMES[key];
+  document.querySelectorAll('#themes button').forEach(x => x.classList.toggle('on', x.dataset.t === key));
+  buildTree();
+}
+window.applyTheme = applyTheme;
+document.querySelectorAll('#themes button').forEach(b => {
+  b.onclick = () => { applyTheme(b.dataset.t); if (window.saveTheme) window.saveTheme(b.dataset.t); };
+});
+
+
+function setup() {
+  DPR = window.devicePixelRatio || 1;
+  W = innerWidth; H = innerHeight;
+  cv.width = W * DPR; cv.height = H * DPR;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  cx = W / 2;
+  TH = Math.min(H * 0.74, W * 1.3, 720);
+  baseY = H * 0.86;
+  buildTree();
+  buildExtras();
+}
+
+function geo(i) {
+  const bodyH = TH * 0.88, th = bodyH * 0.32;
+  const step = (bodyH - th) / (TIERS - 1);
+  return { yTop: (baseY - TH * 0.93) + i * step, half: TH * 0.40 * (0.30 + 0.70 * i / (TIERS - 1)), th };
+}
+function pointAt(i, u, v) {
+  const g = geo(i);
+  return { x: cx + u * g.half * v, y: g.yTop + v * g.th + u * u * g.th * 0.18 * v };
+}
+
+function buildTree() {
+  baubles = []; lights = [];
+  layer = document.createElement('canvas');
+  layer.width = W * DPR; layer.height = H * DPR;
+  const L = layer.getContext('2d');
+  L.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+  const treeTop = baseY - TH * 0.93;
+  const bodyH = TH * 0.88;
+  const th = bodyH * 0.32;
+  const step = (bodyH - th) / (TIERS - 1);
+  const maxHalf = TH * 0.40;
+  const fs = Math.max(9, Math.min(14, TH / 52));
+  L.font = fs + 'px monospace';
+  L.textAlign = 'center';
+  L.textBaseline = 'middle';
+
+  const geo = i => ({ yTop: treeTop + i * step, half: maxHalf * (0.30 + 0.70 * i / (TIERS - 1)) });
+  const pointAt = (i, u, v) => {
+    const g = geo(i);
+    return { x: cx + u * g.half * v, y: g.yTop + v * th + u * u * th * 0.18 * v };
+  };
+
+  // yerdeki kar parlaması
+  const gg = L.createRadialGradient(cx, baseY, 5, cx, baseY, TH * 0.55);
+  gg.addColorStop(0, 'rgba(220,235,255,.35)');
+  gg.addColorStop(1, 'rgba(220,235,255,0)');
+  L.fillStyle = gg;
+  L.beginPath(); L.ellipse(cx, baseY + 4, TH * 0.55, TH * 0.07, 0, 0, 7); L.fill();
+
+  // gövde
+  const tw = TH * 0.035;
+  for (let y = baseY - TH * 0.09; y < baseY; y += fs * 0.9) {
+    for (let x = cx - tw; x <= cx + tw; x += fs * 0.7) {
+      L.fillStyle = `hsl(25, ${rand(35, 50)}%, ${rand(18, 30)}%)`;
+      L.fillText('#', x, y);
+    }
+  }
+
+  // yapraklar: alttan üste doğru çiz, üst katlar alttakilerin üstüne binsin
+  for (let i = TIERS - 1; i >= 0; i--) {
+    const g = geo(i);
+    L.fillStyle = theme.shadow;
+    // yaprak katmanının alt gölgesini tema rengine göre değiştirir (yaprakların altındaki üçgenlerin renkleri)
+
+    L.beginPath();
+    L.moveTo(cx, g.yTop);
+    L.lineTo(cx + g.half, g.yTop + th * 1.1);
+    L.lineTo(cx - g.half, g.yTop + th * 1.1);
+    L.fill();
+
+    const n = 420 + i * 150;
+    for (let k = 0; k < n; k++) {
+      const v = Math.sqrt(Math.random());
+      const u = rand(-1, 1);
+      const p = pointAt(i, u, v);
+      let l = 22 + (1 - v) * 8 + Math.abs(u) * 16 + rand(-5, 5) + theme.lift;
+      // Bu satır, çam yaprağını oluşturan o noktanın parlaklığını (l - lightness) hesaplar; böylece ağaç düz tek renk değil,
+      // ışığın vurduğu yerlerde daha parlak, iç kısımlarda daha koyu görünür.
+      // 22: başlangıç parlaklığı ; (1 - v) * 8: katmanın üst kısmı (v) küçükken biraz daha fazla aydınlık verir ;
+      // Math.abs(u) * 16 : Merkeze yakın yerlere göre dal uçlarına (u büyüdükçe) daha çok parlaklık katar.
+      // rand(-5, 5): Her yaprağa -5 ile +5 arasında rastgele ufak bir fark ekleyerek doğal bir karışıklık verir.
+      // + theme.lift: Seçili temanın ekstra aydınlık ayarını ekler.
+      if (i > 0 && v < 0.22) l -= 8; // üst katın gölgesi
+      let color = `hsl(${rand(...theme.hue)}, ${rand(...theme.sat)}%, ${l}%)`;
+      // rand(...theme.hue): Seçili temanın renk tonu aralığından (örneğin pembe için 335 ile 355 arasından) rastgele bir ton seçer.
+      // ${l}%: Bir önceki satırda hesapladığın parlaklık yüzdesini ekler.
+      // hsl(...): Bu üç bilgiyi birleştirip çizim fırçasının anlayacağı tek bir renk koduna çevirir.
+
+      let ch = pick(GLYPHS);
+      if (Math.abs(u) > 0.8 && v > 0.5 && Math.random() < 0.12) {
+        color = theme.dust; ch = '*'; // kar tozu
+      }
+      L.fillStyle = color;
+      L.fillText(ch, p.x, p.y);
+    }
+  }
+
+  // süsler
+  for (let i = 0; i < TIERS; i++) {
+    let tries = 0, count = 0;
+    while (count < 5 + i && tries++ < 60) {
+      const p = pointAt(i, rand(-0.8, 0.8), rand(0.45, 1));
+      if (baubles.some(b => Math.hypot(b.x - p.x, b.y - p.y) < 26)) continue;
+      baubles.push({ x: p.x, y: p.y, r: (TH / 90) * rand(0.9, 1.3), c: pick(theme.baubles), ph: rand(0, 6.28) });
+      count++;
+    }
+  }
+
+  // ışık zinciri
+  for (let i = 0; i < TIERS; i++) {
+    const n = 10 + i * 3;
+    for (let k = 0; k < n; k++) {
+      const t = k / (n - 1);
+      const p = pointAt(i, -0.9 + 1.8 * t, 0.82);
+      p.y += Math.sin(t * Math.PI) * th * 0.10;
+      lights.push({ x: p.x, y: p.y, c: pick(theme.lights), ph: rand(0, 6.28) });
+    }
+  }
+
+  // hediyeler
+
+  buildTree.treeTop = treeTop;
+}
+
+const GIFT_FILES = [
+  {src: 'box.png', dx: -0.22, w: 0.38},
+  {src: 'snopy.png', dx: 0.20, w: 0.32},
+  {src: 'dwarf.png', dx: -0.05, w: 0.25}
+];
+const gifts = GIFT_FILES.map(g => { const im = new Image(); im.src = g.src; return { ...g, im }; });
+//Bu satır, ekrana çizilecek hediye görsellerini önceden yükleyip bir listeye (gifts) toplar.
+//GIFT_FILES.map(...): Hediye dosyaları listesindeki her bir hediye (g) için sırayla işlem yapar.
+//const im = new Image();: Ekrana çizilebilecek boş bir resim nesnesi oluşturur.
+//im.src = g.src;: Bu resim nesnesine hangi dosyanın (g.src) yükleneceğini söyler; böylece tarayıcı görseli arka planda indirmeye başlar.
+//return { ...g, im };: Hediyenin mevcut bilgilerine (...g, mesela adı veya konumu gibi) yüklenen resmi (im) de ekleyip yeni bir paket olarak gifts listesine kaydeder.
+
+function drawGifts(){
+  gifts.forEach(g => {
+    if (!g.im.naturalWidth) return;
+    const w = TH * g.w;
+    const h = w * g.im.naturalHeight / g.im.naturalWidth;
+    ctx.drawImage(g.im, cx + g.dx * TH - w / 2, baseY - h + TH * 0.060, w, h);
+  });
+}
+
+function buildExtras() {
+  flakes = Array.from({ length: 130 }, () => ({
+    x: rand(0, W), y: rand(0, H), r: rand(0.6, 2.4), v: rand(0.3, 1.1), d: rand(0, 6.28)
+  }));
+  bgStars = Array.from({ length: 90 }, () => ({
+    x: rand(0, W), y: rand(0, H * 0.8), r: rand(0.3, 1.2), ph: rand(0, 6.28)
+  }));
+}
+
+function drawStar(x, y, R, r, t) {
+  ctx.save();
+  ctx.shadowColor = '#ffd84d';
+  ctx.shadowBlur = 18 + 14 * (0.5 + 0.5 * Math.sin(t * 2));
+  ctx.fillStyle = '#ffe27a';
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const rad = i % 2 === 0 ? R : r;
+    const a = -Math.PI / 2 + i * Math.PI / 5;
+    ctx.lineTo(x + Math.cos(a) * rad, y + Math.sin(a) * rad);
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+function drawBauble(b, t) {
+  const pulse = 0.5 + 0.5 * Math.sin(t * 1.5 + b.ph);
+  ctx.save();
+  ctx.shadowColor = b.c;
+  ctx.shadowBlur = 6 + 8 * pulse;
+  ctx.fillStyle = b.c;
+  ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill();
+  ctx.restore();
+  // yansıma + kenar gölgesi
+  const g = ctx.createRadialGradient(b.x - b.r * 0.35, b.y - b.r * 0.35, b.r * 0.05, b.x, b.y, b.r);
+  g.addColorStop(0, 'rgba(255,255,255,.9)');
+  g.addColorStop(0.4, 'rgba(255,255,255,0)');
+  g.addColorStop(1, 'rgba(0,0,0,.35)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill();
+  // altın başlık
+  ctx.fillStyle = '#d9b44a';
+  ctx.fillRect(b.x - b.r * 0.25, b.y - b.r - 2, b.r * 0.5, 3);
+}
+
+function frame(ms) {
+  const t = ms / 1000;
+
+  // gökyüzü
+  const bg = ctx.createRadialGradient(cx, H * 0.45, 10, cx, H * 0.5, Math.max(W, H) * 0.8);
+  bg.addColorStop(0, '#0f1a2e');
+  bg.addColorStop(1, '#03050a');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  bgStars.forEach(s => {
+    ctx.globalAlpha = 0.3 + 0.5 * Math.abs(Math.sin(t * 0.8 + s.ph));
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 7); ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+
+  ctx.drawImage(layer, 0, 0, W, H);
+  
+
+  // ışıklar
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  lights.forEach(l => {
+    ctx.globalAlpha = 0.25 + 0.75 * Math.pow(Math.sin(t * 2.2 + l.ph), 2);
+    ctx.shadowColor = l.c; ctx.shadowBlur = 14;
+    ctx.fillStyle = l.c;
+    ctx.beginPath(); ctx.arc(l.x, l.y, 3.4, 0, 7); ctx.fill();
+  });
+  ctx.restore();
+  
+
+  baubles.forEach(b => drawBauble(b, t));
+  drawUserOrnaments(t);
+  drawStar(cx, buildTree.treeTop - 2, TH * 0.035, TH * 0.016, t);
+  drawGifts();
+
+  // kar
+  ctx.fillStyle = 'rgba(255,255,255,.85)';
+  flakes.forEach(f => {
+    f.y += f.v; f.d += 0.01; f.x += Math.sin(f.d) * 0.4;
+    if (f.y > H) { f.y = -5; f.x = rand(0, W); }
+    ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 7); ctx.fill();
+  });
+
+  requestAnimationFrame(frame);
+}
+
+
+window.userOrns = [];
+const ornImgs = {};
+function ornImg(name) {
+  if (!ornImgs[name]) { const im = new Image(); im.src = 'gorseller/suslar/' + name; ornImgs[name] = im; }
+  return ornImgs[name];
+}
+function drawUserOrnaments(t) {
+  window.userOrns.forEach((o, k) => {
+    const im = ornImg(o.ornament);
+    if (!im.naturalWidth) return;
+    const p = pointAt(o.tier, o.u, o.v);
+    const w = TH * 0.13, h = w * im.naturalHeight / im.naturalWidth;
+    o.hit = { x: p.x, y: p.y + h / 2, r: Math.max(w, h) / 2 + 6 };
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(Math.sin(t * 1.2 + k) * 0.06); // hafif sallanma
+    ctx.drawImage(im, -w / 2, 0, w, h);
+    if (o.name) {
+
+      ctx.font = '800 ' + Math.max(11, TH / 55) + 'px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.shadowColor = 'rgba(0,0,0,.9)';
+      ctx.shadowBlur = 4;
+      ctx.fillStyle = '#fff';
+      ctx.fillText(o.name, 0, h + 2);
+    }
+    ctx.restore();
+  });
+}
+
+const popup = document.getElementById('popup');
+cv.addEventListener('click', async e => {
+  if (!window.getMsg) return;
+  const hit = [...window.userOrns].reverse().find(o => o.hit && Math.hypot(e.clientX - o.hit.x, e.clientY - o.hit.y) < o.hit.r);
+  if (!hit) return;
+  document.getElementById('pImg').src = 'gorseller/suslar/' + hit.ornament;
+  document.getElementById('pMsg').textContent = 'Yükleniyor...';
+  document.getElementById('pWho').textContent = '';
+  popup.classList.add('show');
+  try {
+    const s = await window.getMsg(hit.id);
+    const d = s.data();
+    document.getElementById('pMsg').textContent = d ? d.text : 'Mesaj bulunamadı.';
+    document.getElementById('pWho').textContent = d && d.name ? '— ' + d.name : '';
+  } catch (err) {
+    document.getElementById('pMsg').textContent = 'Mesaj açılamadı.';
+  }
+});
+cv.addEventListener('mousemove', e => {
+  const over = window.userOrns.some(o => o.hit && Math.hypot(e.clientX - o.hit.x, e.clientY - o.hit.y) < o.hit.r);
+  cv.style.cursor = over ? 'pointer' : 'default';
+});
+document.getElementById('pClose').onclick = () => popup.classList.remove('show');
+popup.onclick = e => { if (e.target === popup) popup.classList.remove('show'); };
+
+
+addEventListener('resize', setup);
+setup();
+requestAnimationFrame(frame);
+</script>
+<script type="module">
+import { auth, db, signOut, collection, doc, getDoc, setDoc, onSnapshot } from './ortak.js';
+
+await auth.authStateReady();
+const user = auth.currentUser;
+const treeId = new URLSearchParams(location.search).get('agac') || (user && user.uid);
+
+if (!treeId) {
+  location.href = 'giris.html';
+} else {
+  const isOwner = !!user && user.uid === treeId;
+
+  onSnapshot(collection(db, 'agaclar', treeId, 'susler'), snap => {
+    window.userOrns = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  });
+
+  onSnapshot(doc(db, 'agaclar', treeId), s => {
+    const d = s.data() || {};
+    if (d.theme && d.theme !== window.curTheme) window.applyTheme(d.theme);
+    document.getElementById('titleText').textContent = d.title || '';
+    const inp = document.getElementById('titleInput');
+    if (document.activeElement !== inp) inp.value = d.title || '';
+  });
+
+  if (isOwner) {
+    document.getElementById('bar').style.display = 'flex';
+    document.getElementById('themes').style.display = 'flex';
+
+    window.getMsg = id => getDoc(doc(db, 'agaclar', treeId, 'mesajlar', id));
+    window.saveTheme = key => setDoc(doc(db, 'agaclar', treeId), { theme: key }, { merge: true });
+
+        document.getElementById('titleEdit').style.display = 'block';
+    const inp = document.getElementById('titleInput');
+    let timer;
+    inp.oninput = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => setDoc(doc(db, 'agaclar', treeId), { title: inp.value.trim() }, { merge: true }), 600);
+    };
+
+    document.getElementById('copy').onclick = async () => {
+      const link = location.origin + location.pathname + '?agac=' + treeId;
+      await navigator.clipboard.writeText(link);
+      document.getElementById('copy').textContent = 'Copied ✓';
+      setTimeout(() => document.getElementById('copy').textContent = 'Copy the link', 1500);
+    };
+    document.getElementById('out').onclick = async () => { await signOut(auth); location.href = 'giris.html'; };
+  } else {
+    const b = document.getElementById('msgBtn');
+    b.href = 'mesaj.html?agac=' + treeId;
+    b.style.display = 'block';
+  }
+}
+</script>
+</body>
+</html>
